@@ -17,13 +17,13 @@ Singleton {
         pct = p; if (!setP.running) go()
     }
     property int sent: -1
-    function go() { sent = pct; setP.command = ["brightnessctl", "-q", "set", pct + "%"]; setP.running = true }
+    function go() { sent = pct; setP.command = [Quickshell.env("HOME") + "/.local/bin/rice-bright", "set", String(pct)]; setP.running = true }
     // one at a time, so a drag does not start dozens of programs; the last value always arrives
     Process { id: setP; onExited: if (br.sent !== br.pct) br.go() }
     function read() { if (!held && !setP.running && !getP.running) getP.running = true }
     Process {
         id: getP
-        command: ["bash", "-c", "command -v brightnessctl >/dev/null && [ -n \"$(ls ${RICE_BACKLIGHT:-/sys/class/backlight} 2>/dev/null)\" ] && brightnessctl -m 2>/dev/null | head -1 | cut -d, -f4 | tr -d %"]
+        command: [Quickshell.env("HOME") + "/.local/bin/rice-bright", "get"]
         stdout: StdioCollector { onStreamFinished: { const p = parseInt(text); if (!br.held && !setP.running) br.pct = isNaN(p) ? -1 : p } }
     }
 }

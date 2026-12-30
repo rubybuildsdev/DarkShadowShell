@@ -27,14 +27,14 @@ show() { # show TITLE VALUE ICON
 }
 # V8.20: the brightness shows where the volume does: in the bar's island, or in the pill at the bottom (Bright.qml). A
 # notification only while the shell does not run
-bright() { # bright STEP raise|lower
+bright() {
+  local v
+  v=$("$HOME/.local/bin/rice-bright" "$1")
   if shell_shows; then
-    brightnessctl -q set "$1"
     mkdir -p "$HOME/.cache/rice"
-    printf '%s %s\n' "$(date +%s.%N)" "$(brightnessctl -m | head -1 | cut -d, -f4 | tr -d %)" >"$HOME/.cache/rice/osd-bright"
-  elif osd; then swayosd-client --brightness "$2"
+    printf '%s %s\n' "$(date +%s.%N)" "$v" >"$HOME/.cache/rice/osd-bright"
   else
-    brightnessctl -q set "$1"; show "Brightness" "$(brightnessctl -m | head -1 | cut -d, -f4 | tr -d %)" display-brightness
+    show "Brightness" "$v" display-brightness
   fi
 }
 case "${1:-}" in
@@ -61,8 +61,8 @@ case "${1:-}" in
     if [ "$1" = mic-up ]; then wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SOURCE@ "${step}%+"; else wpctl set-volume @DEFAULT_AUDIO_SOURCE@ "${step}%-"; fi
     shell_shows || show "Microphone" "$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | awk '{printf "%d", $2 * 100}')" audio-input-microphone ;;
   bright-up)
-    bright 5%+ raise ;;
+    bright up ;;
   bright-down)
-    bright 5%- lower ;;
+    bright down ;;
   *) echo "usage: rice-media up|down|mute|mic|mic-up|mic-down|bright-up|bright-down" >&2; exit 1 ;;
 esac

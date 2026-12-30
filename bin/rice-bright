@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -u
+cache="$HOME/.cache/rice/ddc-bus"
+
+ext_name() {
+    command -v hyprctl >/dev/null 2>&1 || return 1
+    hyprctl -j monitors 2>/dev/null | python3 -c '
+import json, sys
+try:
+    mons = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for m in mons:
+    n = m.get("name", "")
+    if not m.get("disabled") and not n.startswith(("eDP-", "LVDS-", "DSI-")):
+        print(n)
+        break
+else:
+    sys.exit(1)
+'
+}
+
+ddc_bus() {
+    local name="$1" cached_name="" bus=""
+    if [ -f "$cache" ]; then
+        read -r cached_name bus < "$cache" || true
+        if [ "$cached_name" = "$name" ] && [ -n "$bus" ]; then
+            printf '%s\n' "$bus"
+            return 0
+        fi
+    fi
+    bus=$(ddcutil detect --brief 2>/dev/null | awk -v want="-$name" '/I2C bus:/ { b = $3 } /DRM connector:/ { if (index($3, want)) print b }' | sed 's|/dev/i2c-||' | head -1)
+    [ -n "$bus" ] || return 1
+    mkdir -p "$(dirname "$cache")"
+    printf '%s %s\n' "$name" "$bus" > "$cache"
+    printf '%s\n' "$bus"
+}
+
+clamp() {
+    local v="$1"
+    [ "$v" -lt 1 ] && v=1
+    [ "$v" -gt 100 ] && v=100
+    printf '%s\n' "$v"
+}
+
+ddc_get() {
+    ddcutil --bus "$1" getvcp 10 --brief 2>/dev/null | awk '{ print $4 }'
+}
+
+ddc_set() {
+    ddcutil --bus "$1" setvcp 10 "$2" >/dev/null 2>&1
+}
+
+backlight_get() {
+    brightnessctl -m 2>/dev/null | head -1 | cut -d, -f4 | tr -d %
+}
+
+cmd="${1:-get}"
+name=$(ext_name || true)
+bus=""
+if [ -n "$name" ] && command -v ddcutil >/dev/null 2>&1; then
+    bus=$(ddc_bus "$name" || true)
+fi
+
+if [ -n "$bus" ]; then
+    case "$cmd" in
+        get)
+            v=$(ddc_get "$bus")
+            if [ -z "$v" ]; then
+                rm -f "$cache"
+                bus=$(ddc_bus "$name" || true)
+                [ -n "$bus" ] && v=$(ddc_get "$bus")
+            fi
+            [ -n "$v" ] && printf '%s\n' "$v"
+            ;;
+        set)
+            v=$(clamp "${2:-50}")
+            if ! ddc_set "$bus" "$v"; then
+                rm -f "$cache"
+                bus=$(ddc_bus "$name" || true)
+                [ -n "$bus" ] && ddc_set "$bus" "$v"
+            fi
+            printf '%s\n' "$v"
+            ;;
+        up|down)
+            cur=$(ddc_get "$bus")
+            [ -n "$cur" ] || cur=50
+            if [ "$cmd" = up ]; then v=$(clamp $((cur + 5))); else v=$(clamp $((cur - 5))); fi
+            ddc_set "$bus" "$v"
+            printf '%s\n' "$v"
+            ;;
+        *)
+            echo "usage: rice-bright get|set PCT|up|down" >&2
+            exit 1
+            ;;
+    esac
+    exit 0
+fi
+
+case "$cmd" in
+    get)
+        backlight_get
+        ;;
+    set)
+        v=$(clamp "${2:-50}")
+        brightnessctl -q set "$v%"
+        printf '%s\n' "$v"
+        ;;
+    up)
+        brightnessctl -q set 5%+
+        backlight_get
+        ;;
+    down)
+        brightnessctl -q set 5%-
+        backlight_get
+        ;;
+    *)
+        echo "usage: rice-bright get|set PCT|up|down" >&2
+        exit 1
+        ;;
+esac
