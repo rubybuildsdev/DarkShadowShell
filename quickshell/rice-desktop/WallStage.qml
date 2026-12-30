@@ -9,6 +9,8 @@ Item {
     property real zoom: 1
     property real shade: 1
     property real dpr: 1
+    readonly property real mode: ["ripple", "portal", "drops", "clock", "atom"].indexOf(Walls.trans) >= 0 ? 1
+        : ["fade", "none"].indexOf(Walls.trans) >= 0 ? 2 : 0
     // which of the two pictures is the old one, and how far the new one has come in
     property bool flip: false
     property real k: 0
@@ -68,6 +70,8 @@ Item {
         property real shade: st.shade
         property point sa: st.cut(st.from)
         property point sb: st.cut(st.to)
+        property real mode: st.mode
+        property real aspect: st.width / Math.max(1, st.height)
         fragmentShader: Qt.resolvedUrl("wallstage.frag.qsb")
     }
 }
